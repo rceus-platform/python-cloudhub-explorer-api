@@ -78,6 +78,15 @@ class FileListResponse(BaseModel):
     files: list[dict[str, Any]]
 
 
+class FileStreamEvent(BaseModel):
+    """Schema for SSE streaming events during incremental file loading."""
+
+    files: list[dict[str, Any]]
+    done: bool
+    account_count: int
+    accounts_received: int
+
+
 class ThumbnailUpdateResponse(BaseModel):
     """Schema for thumbnail update response."""
 
@@ -114,8 +123,6 @@ class VideoStateResponse(BaseModel):
     duration: float
 
 
-
-
 class SuccessStatusResponse(BaseModel):
     """Schema for generic success status responses."""
 
@@ -125,6 +132,7 @@ class SuccessStatusResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # File System Item Schemas
 # ---------------------------------------------------------------------------
+
 
 class FileSystemItemBase(BaseModel):
     """Shared base fields for file system items."""
@@ -141,8 +149,6 @@ class FileSystemItemBase(BaseModel):
 
 class FileSystemItemCreate(FileSystemItemBase):
     """Schema for creating a new file or folder record."""
-
-    pass
 
 
 class TagResponse(BaseModel):
@@ -181,6 +187,7 @@ class FileSystemItemResponse(FileSystemItemBase):
 # CRUD Operation Request Schemas
 # ---------------------------------------------------------------------------
 
+
 class ItemMoveRequest(BaseModel):
     """Schema for moving one or more items to a new parent folder."""
 
@@ -211,6 +218,7 @@ class ItemDeleteRequest(BaseModel):
 # Tag & Share Link Schemas
 # ---------------------------------------------------------------------------
 
+
 class TagUpdateRequest(BaseModel):
     """Schema for replacing the full tag set on an item."""
 
@@ -221,9 +229,9 @@ class ShareLinkCreate(BaseModel):
     """Schema for creating a new share link."""
 
     item_id: str
-    permission: str = "view"            # 'view' | 'edit'
-    expires_at: str | None = None       # ISO-8601 datetime string; None = no expiry
-    password: str | None = None         # Plain-text; stored as bcrypt hash
+    permission: str = "view"  # 'view' | 'edit'
+    expires_at: str | None = None  # ISO-8601 datetime string; None = no expiry
+    password: str | None = None  # Plain-text; stored as bcrypt hash
 
 
 class ShareLinkVerify(BaseModel):
@@ -235,6 +243,7 @@ class ShareLinkVerify(BaseModel):
 # ---------------------------------------------------------------------------
 # Folder Creation & File Upload Schemas
 # ---------------------------------------------------------------------------
+
 
 class FolderCreateRequest(BaseModel):
     """Schema for creating a new folder."""
@@ -255,16 +264,17 @@ class TextFileCreateRequest(BaseModel):
 # Search & Filter Engine Schemas
 # ---------------------------------------------------------------------------
 
+
 class FilterParams(BaseModel):
     """Parsed, validated filter parameters for the item listing endpoint."""
 
     search: str | None = None
     tags: list[str] = []
-    tag_logic: str = "or"               # 'and' | 'or'
+    tag_logic: str = "or"  # 'and' | 'or'
     mime_type: str | None = None
     min_size: int | None = None
     max_size: int | None = None
-    date_from: str | None = None        # ISO-8601 date string
+    date_from: str | None = None  # ISO-8601 date string
     date_to: str | None = None
-    sort_by: str = "name"               # 'name' | 'size' | 'modified_at'
-    sort_order: str = "asc"             # 'asc' | 'desc'
+    sort_by: str = "name"  # 'name' | 'size' | 'modified_at'
+    sort_order: str = "asc"  # 'asc' | 'desc'

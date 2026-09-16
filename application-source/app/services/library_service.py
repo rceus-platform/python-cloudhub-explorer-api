@@ -13,6 +13,7 @@ Boundaries:
 import asyncio
 import json
 import logging
+from collections.abc import AsyncGenerator
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -124,6 +125,109 @@ async def list_all_files(
     return merge_files(all_file_lists)  # type: ignore[arg-type,return-value]
 
 
+async def stream_all_files(
+    db: Session,
+    accounts: list[Any],
+    folder_id: str,
+    sync: bool = False,
+) -> AsyncGenerator[tuple[list[dict[str, Any]], int, int], None]:
+    """Yield (merged_files_so_far, accounts_received, total) as each account completes."""
+
+    folder_map: dict[str, Any] = {}
+    if folder_id != "root":
+        try:
+            folder_map = json.loads(folder_id)
+        except (json.JSONDecodeError, TypeError):
+            pass
+
+    async def _fetch_one(acc: Any) -> tuple[Any, str | None, str | None, list[dict[str, Any]]]:
+
+        raw_target_id = folder_map.get(acc.provider, folder_id)
+        target_id = raw_target_id
+        sync_parent_provider_id: str | None = raw_target_id
+
+        if isinstance(raw_target_id, list):
+            target_id = None
+            sync_parent_provider_id = None
+            for rid in raw_target_id:
+                if ":" in rid:
+                    email_prefix, actual_id = rid.split(":", 1)
+                    if email_prefix == acc.email:
+                        target_id = actual_id
+                        sync_parent_provider_id = rid
+                        break
+            if target_id is None:
+                return acc, None, None, []
+        elif ":" in raw_target_id:
+            email_prefix, actual_id = raw_target_id.split(":", 1)
+            if email_prefix != acc.email:
+                return acc, None, None, []
+            target_id = actual_id
+            sync_parent_provider_id = raw_target_id
+
+        logger.info(
+            "Fetching files for account %s (%s) in folder %s...",
+            acc.email,
+            acc.provider,
+            target_id,
+        )
+
+        try:
+            res: list[dict[str, Any]] = []
+            if acc.provider == "gdrive":
+                res = await asyncio.to_thread(gdrive_list, acc, None, target_id)
+            elif acc.provider == "mega":
+                m = await asyncio.to_thread(
+                    get_mega_session,
+                    acc.access_token,
+                    acc.refresh_token,
+                )
+                if m:
+                    res = await asyncio.to_thread(
+                        mega_list,
+                        m,
+                        acc.email,
+                        target_id,
+                    )
+            logger.info("Account %s returned %d files", acc.email, len(res))
+            return acc, target_id, sync_parent_provider_id, res
+        except Exception:
+            logger.exception("Error listing files for %s (%s)", acc.provider, acc.email)
+            if acc.provider == "mega":
+                await asyncio.to_thread(invalidate_session, acc.access_token)
+            return acc, target_id, sync_parent_provider_id, []
+
+    total = len(accounts)
+    if total == 0:
+        yield [], 0, 0
+        return
+
+    tasks = [asyncio.ensure_future(_fetch_one(acc)) for acc in accounts]
+    all_file_lists: list[list[dict[str, Any]]] = []
+
+    for received, coro in enumerate(asyncio.as_completed(tasks), 1):
+        acc, _target_id, sync_parent_provider_id, files = await coro
+
+        if sync and files:
+            from app.services import sync_service
+
+            user_id = int(acc.user_id)  # type: ignore[arg-type]
+            sync_service.sync_account_to_db(
+                db,
+                user_id,
+                acc.provider,
+                sync_parent_provider_id,
+                files,
+                str(acc.email),
+            )
+
+        if files:
+            all_file_lists.append(files)
+
+        merged = merge_files(all_file_lists) if all_file_lists else []  # type: ignore[arg-type]
+        yield merged, received, total  # type: ignore[misc]
+
+
 def inject_metadata(db: Session, user_id: int, files: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Augment file/folder items with persisted metadata, recursive sizes, and watch history."""
 
@@ -166,7 +270,7 @@ def inject_metadata(db: Session, user_id: int, files: list[dict[str, Any]]) -> l
         # Inject cached recursive size if available (for both files and folders)
         found_db_size = False
         total_db_size = 0
-        for _, provider_value in f["ids"].items():
+        for provider_value in f["ids"].values():
             provider_ids = provider_value if isinstance(provider_value, list) else [provider_value]
             for provider_id in provider_ids:
                 if not isinstance(provider_id, str):
@@ -207,7 +311,7 @@ def inject_metadata(db: Session, user_id: int, files: list[dict[str, Any]]) -> l
                 }
             )
 
-            for _, file_id in f["ids"].items():
+            for file_id in f["ids"].values():
                 if file_id in persisted_metadata:
                     m = persisted_metadata[file_id]
                     f["duration"] = m.duration

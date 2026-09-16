@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import threading
+from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
@@ -66,10 +67,10 @@ def _resolve_account(
 
 @router.get("/", response_model=FileListResponse)
 async def list_files(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[models.User, Depends(get_current_user)],
     folder_id: str = Query("root"),
     refresh: bool = Query(False),
-    db: Session = Depends(get_db),
-    user: models.User = Depends(get_current_user),
 ) -> FileListResponse:
     """Retrieve a merged list of files from all linked cloud accounts."""
 
@@ -137,13 +138,157 @@ async def list_files(
     return result
 
 
+@router.get("/stream-files")
+async def stream_files_sse(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[models.User, Depends(get_current_user)],
+    folder_id: str = Query("root"),
+    refresh: bool = Query(False),
+):
+    """SSE endpoint that yields file listings as each account completes."""
+
+    user_id = int(user.id)  # type: ignore[arg-type]
+
+    if folder_id != "root":
+        try:
+            data = json.loads(folder_id)
+            if isinstance(data, dict):
+                folder_id = json.dumps(data, sort_keys=True)
+        except (json.JSONDecodeError, TypeError):
+            pass
+
+    # If cached and not forcing refresh, return immediately as a single SSE event
+    if not refresh:
+        cached = file_cache.get(user_id, folder_id)
+        if cached is not None:
+            return _single_sse_response(cached["files"], 0, 0)
+
+        db_cached = library_service.get_cached_folder(db, user_id, folder_id)
+        if db_cached:
+            background_service.set_active_folder(user_id, folder_id)
+            await background_service.enqueue_folder_thumbnails(
+                user_id,
+                folder_id,
+                db_cached,
+            )
+            enriched = library_service.inject_metadata(db, user_id, db_cached)
+            result = FileListResponse(folder_id=folder_id, files=enriched)
+            file_cache.set_data(user_id, folder_id, result.model_dump())
+            return _single_sse_response(enriched, 0, 0)
+
+    accounts = account_service.get_user_accounts(db, user_id)
+
+    target_folder_id = folder_id
+    if folder_id != "root":
+        try:
+            folder_map = json.loads(folder_id)
+            accounts = [acc for acc in accounts if acc.provider in folder_map]
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid folder_id format",
+            ) from exc
+
+    async def event_generator():
+        """Yield SSE events as each account completes fetching."""
+
+        final_files: list[dict] = []
+        async for merged, received, total in library_service.stream_all_files(
+            db,
+            accounts,
+            target_folder_id,
+            sync=refresh,
+        ):
+            final_files = merged
+            enriched = library_service.inject_metadata(db, user_id, merged)
+            is_done = received >= total
+            payload = json.dumps(
+                {
+                    "files": enriched,
+                    "done": is_done,
+                    "account_count": total,
+                    "accounts_received": received,
+                }
+            )
+            yield f"data: {payload}\n\n"
+
+        # Populate caches after all accounts finish
+        if final_files:
+            library_service.save_folder_cache(
+                db,
+                user_id,
+                folder_id,
+                final_files,
+            )
+            background_service.set_active_folder(user_id, folder_id)
+            await background_service.enqueue_folder_thumbnails(
+                user_id,
+                folder_id,
+                final_files,
+            )
+            enriched = library_service.inject_metadata(
+                db,
+                user_id,
+                final_files,
+            )
+            cache_result = FileListResponse(
+                folder_id=folder_id,
+                files=enriched,
+            )
+            file_cache.set_data(
+                user_id,
+                folder_id,
+                cache_result.model_dump(),
+            )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+def _single_sse_response(
+    files: list[dict],
+    account_count: int,
+    accounts_received: int,
+) -> StreamingResponse:
+    """Return a complete file list as a single SSE event (cache hit path)."""
+
+    payload = json.dumps(
+        {
+            "files": files,
+            "done": True,
+            "account_count": account_count,
+            "accounts_received": accounts_received,
+        }
+    )
+
+    async def single_event():
+        yield f"data: {payload}\n\n"
+
+    return StreamingResponse(
+        single_event(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @router.get("/stream")
 async def stream_file(
     request: Request,
     provider: str,
     file_id: str,
-    db: Session = Depends(get_db),
-    user: models.User | None = Depends(get_current_user_optional),
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[models.User | None, Depends(get_current_user_optional)] = None,
 ):
     """Proxy video streams from cloud providers with range support."""
 
@@ -270,11 +415,11 @@ async def stream_file(
 async def get_thumbnail(
     provider: str,
     file_id: str,
+    db: Annotated[Session, Depends(get_db)],
     file_name: str | None = None,
     v: str | None = None,
     timestamp: int | None = None,
-    db: Session = Depends(get_db),
-    user: models.User | None = Depends(get_current_user_optional),
+    user: Annotated[models.User | None, Depends(get_current_user_optional)] = None,
 ):
     """Retrieve or extract a thumbnail for a given file."""
 
@@ -369,12 +514,12 @@ async def get_thumbnail(
 @router.patch("/{file_id}/thumbnail", response_model=ThumbnailUpdateResponse)
 async def update_thumbnail(
     file_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[models.User, Depends(get_current_user)],
     provider: str = Query(...),
     timestamp: int | None = Query(None),
     duration: float | None = Query(None),
-    file: UploadFile | None = File(None),
-    db: Session = Depends(get_db),
-    user: models.User = Depends(get_current_user),
+    file: Annotated[UploadFile | None, File()] = None,
 ) -> ThumbnailUpdateResponse:
     """Update a file's thumbnail via manual upload or timestamp capture."""
 

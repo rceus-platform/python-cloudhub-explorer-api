@@ -38,7 +38,7 @@ def _session_file(email: str) -> str:
 
 
 def _load_session(email: str):
-    """Attempt to load and validate a cached session from disk."""
+    """Attempt to load a cached session from disk without making network requests."""
 
     path = _session_file(email)
     if not os.path.exists(path):
@@ -47,8 +47,6 @@ def _load_session(email: str):
     try:
         with open(path, "rb") as f:
             m = pickle.load(f)
-        # Lightweight validation call
-        m.get_quota()
         return m
     except Exception:
         try:

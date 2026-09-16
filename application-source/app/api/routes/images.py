@@ -97,7 +97,9 @@ async def get_image(
             if resp.status_code == 401 and provider == "gdrive":
                 token = get_valid_access_token(account, db)
                 upstream_headers["Authorization"] = f"Bearer {token}"
-                resp = await client.get(upstream_url, headers=upstream_headers, follow_redirects=True)
+                resp = await client.get(
+                    upstream_url, headers=upstream_headers, follow_redirects=True
+                )
 
             if resp.status_code >= 400:
                 raise HTTPException(status_code=resp.status_code, detail="Unable to fetch image")
@@ -122,65 +124,41 @@ async def get_image(
             },
         )
 
-    timeout = httpx.Timeout(connect=10, read=None, write=30, pool=30)
-    source_headers: dict[str, str] = {}
+    timeout = httpx.Timeout(connect=20, read=None, write=30, pool=30)
+    client = httpx.AsyncClient(timeout=timeout)
+    try:
+        req = client.build_request("GET", upstream_url, headers=upstream_headers)
+        source_resp = await client.send(req, stream=True, follow_redirects=True)
+        if source_resp.status_code == 401 and provider == "gdrive":
+            await source_resp.aclose()
+            token = get_valid_access_token(account, db)
+            upstream_headers["Authorization"] = f"Bearer {token}"
+            req = client.build_request("GET", upstream_url, headers=upstream_headers)
+            source_resp = await client.send(req, stream=True, follow_redirects=True)
 
-    # Validate upstream response before returning stream, so we don't emit blank 200 responses.
-    async with httpx.AsyncClient(timeout=10) as client:
-        try:
-            async with client.stream(
-                "GET", upstream_url, headers=upstream_headers, follow_redirects=True
-            ) as source_resp:
-                if source_resp.status_code == 401 and provider == "gdrive":
-                    token = get_valid_access_token(account, db)
-                    upstream_headers["Authorization"] = f"Bearer {token}"
-                    async with client.stream(
-                        "GET", upstream_url, headers=upstream_headers, follow_redirects=True
-                    ) as retry_resp:
-                        if retry_resp.status_code >= 400:
-                            raise HTTPException(
-                                status_code=retry_resp.status_code,
-                                detail="Unable to fetch image",
-                            )
-                        source_headers = dict(retry_resp.headers)
-                else:
-                    if source_resp.status_code >= 400:
-                        raise HTTPException(
-                            status_code=source_resp.status_code,
-                            detail="Unable to fetch image",
-                        )
-                    source_headers = dict(source_resp.headers)
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail="Failed to connect to image source") from exc
+        if source_resp.status_code >= 400:
+            status_code = source_resp.status_code
+            await source_resp.aclose()
+            await client.aclose()
+            raise HTTPException(
+                status_code=status_code,
+                detail="Unable to fetch image",
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        await client.aclose()
+        raise HTTPException(status_code=502, detail="Failed to connect to image source") from exc
 
     async def generate():
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            async with client.stream(
-                "GET", upstream_url, headers=upstream_headers, follow_redirects=True
-            ) as resp:
-                if resp.status_code == 401 and provider == "gdrive":
-                    token = get_valid_access_token(account, db)
-                    upstream_headers["Authorization"] = f"Bearer {token}"
-                    async with client.stream(
-                        "GET", upstream_url, headers=upstream_headers, follow_redirects=True
-                    ) as retry_resp:
-                        if retry_resp.status_code >= 400:
-                            raise HTTPException(
-                                status_code=retry_resp.status_code,
-                                detail="Unable to fetch image",
-                            )
-                        async for chunk in retry_resp.aiter_bytes(chunk_size=512 * 1024):
-                            yield chunk
-                    return
+        try:
+            async for chunk in source_resp.aiter_bytes(chunk_size=512 * 1024):
+                yield chunk
+        finally:
+            await source_resp.aclose()
+            await client.aclose()
 
-                if resp.status_code >= 400:
-                    raise HTTPException(status_code=resp.status_code, detail="Unable to fetch image")
-
-                async for chunk in resp.aiter_bytes(chunk_size=512 * 1024):
-                    yield chunk
-
+    source_headers = dict(source_resp.headers)
     resolved_type = source_headers.get("Content-Type") or source_headers.get("content-type")
     headers = {"Content-Disposition": "inline"}
     headers["Content-Type"] = (
