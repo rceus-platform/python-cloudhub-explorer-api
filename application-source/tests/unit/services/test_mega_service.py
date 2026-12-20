@@ -173,25 +173,24 @@ def test_get_mega_session_load_disk():
         with patch("os.path.exists", return_value=True):
             from unittest.mock import mock_open
 
-            with patch("builtins.open", mock_open()):
-                with patch("pickle.load") as mock_load:
-                    mock_session = MagicMock()
-                    mock_load.return_value = mock_session
-                    # 1. Success load
-                    session = get_mega_session(email, "pass")
-                    assert session == mock_session
+            with patch("builtins.open", mock_open()), patch("pickle.load") as mock_load:
+                mock_session = MagicMock()
+                mock_load.return_value = mock_session
+                # 1. Success load
+                session = get_mega_session(email, "pass")
+                assert session == mock_session
 
-                    # 2. Failure load (Exception)
-                    mock_load.side_effect = Exception("Corrupt")
-                    with patch("app.services.mega_service.invalidate_session") as mock_inv:
-                        # We need to reset memory cache for this part
-                        with patch("app.services.mega_service._MEGA_SESSIONS", {}):
-                            with patch(
-                                "app.services.mega_service.login_to_mega", return_value=None
-                            ):
-                                session = get_mega_session(email, "pass")
-                                assert session is None
-                                mock_inv.assert_called_once_with(email)
+                # 2. Failure load (Exception)
+                mock_load.side_effect = Exception("Corrupt")
+                with patch("app.services.mega_service.invalidate_session") as mock_inv:
+                    # We need to reset memory cache for this part
+                    with patch("app.services.mega_service._MEGA_SESSIONS", {}):
+                        with patch(
+                            "app.services.mega_service.login_to_mega", return_value=None
+                        ):
+                            session = get_mega_session(email, "pass")
+                            assert session is None
+                            mock_inv.assert_called_once_with(email)
 
 
 def test_get_storage_info_numeric():
@@ -230,7 +229,7 @@ def test_login_to_mega_no_creds():
 @pytest.mark.usefixtures("mock_settings")
 def test_save_session_error():
     """Test save_session handling write errors."""
-    with patch("builtins.open", side_effect=IOError("Write denied")):
+    with patch("builtins.open", side_effect=OSError("Write denied")):
         from app.services.mega_service import _save_session
 
         _save_session("test@email.com", MagicMock())

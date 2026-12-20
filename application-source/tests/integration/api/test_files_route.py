@@ -108,15 +108,14 @@ def test_list_files_complex_folder_id(client, mock_db):
     mock_db._query_results[models.Account] = [acc]
 
     folder_id = '{"gdrive": "fid1"}'
-    with patch("app.services.library_service.get_cached_folder", return_value=None):
-        with patch(
-            "app.services.library_service.list_all_files", new_callable=AsyncMock
-        ) as mock_list:
-            mock_list.return_value = []
-            response = client.get(f"/files/?folder_id={folder_id}")
-            assert response.status_code == 200
-            # Check that normalization occurred (sorted keys)
-            mock_list.assert_called_once()
+    with patch("app.services.library_service.get_cached_folder", return_value=None), patch(
+        "app.services.library_service.list_all_files", new_callable=AsyncMock
+    ) as mock_list:
+        mock_list.return_value = []
+        response = client.get(f"/files/?folder_id={folder_id}")
+        assert response.status_code == 200
+        # Check that normalization occurred (sorted keys)
+        mock_list.assert_called_once()
 
 
 def test_list_files_refresh(client, mock_db):
@@ -147,9 +146,9 @@ def test_stream_file_gdrive(client, mock_db):
         with patch("httpx.AsyncClient.stream") as mock_stream:
             mock_stream.return_value.__aenter__.return_value.status_code = 200
             mock_stream.return_value.__aenter__.return_value.headers = {"Content-Length": "100"}
-            mock_stream.return_value.__aenter__.return_value.aiter_bytes.return_value = _aiter_bytes([
-                b"data"
-            ])
+            mock_stream.return_value.__aenter__.return_value.aiter_bytes.return_value = (
+                _aiter_bytes([b"data"])
+            )
 
             response = client.get("/files/stream?provider=gdrive&file_id=test@gdrive.com:fid1")
             assert response.status_code == 200
@@ -163,14 +162,12 @@ def test_get_thumbnail_custom_timestamp(client, mock_db):
     )
     mock_db._query_results[models.Account] = [acc]
 
-    with patch("app.api.routes.files.get_valid_access_token", return_value="token"):
-        with patch(
-            "app.services.thumbnail_service.extract_video_frame", return_value=(120, 1280, 720)
-        ):
-            with patch("app.api.routes.files.FileResponse") as mock_file_response:
-                mock_file_response.return_value.status_code = 200
-                response = client.get("/files/thumbnail?provider=gdrive&file_id=fid1&timestamp=60")
-                assert response.status_code == 200
+    with patch("app.api.routes.files.get_valid_access_token", return_value="token"), patch(
+        "app.services.thumbnail_service.extract_video_frame", return_value=(120, 1280, 720)
+    ), patch("app.api.routes.files.FileResponse") as mock_file_response:
+        mock_file_response.return_value.status_code = 200
+        response = client.get("/files/thumbnail?provider=gdrive&file_id=fid1&timestamp=60")
+        assert response.status_code == 200
 
 
 def test_update_thumbnail_upload(client, mock_db):
@@ -187,11 +184,10 @@ def test_update_thumbnail_upload(client, mock_db):
     file_content = b"fake image content"
     files = {"file": ("test.jpg", file_content, "image/jpeg")}
 
-    with patch("PIL.Image.open"):
-        with patch("app.services.thumbnail_service.save_metadata"):
-            response = client.patch("/files/fid1/thumbnail?provider=gdrive", files=files)
-            assert response.status_code == 200
-            assert response.json()["success"] is True
+    with patch("PIL.Image.open"), patch("app.services.thumbnail_service.save_metadata"):
+        response = client.patch("/files/fid1/thumbnail?provider=gdrive", files=files)
+        assert response.status_code == 200
+        assert response.json()["success"] is True
 
 
 def test_update_thumbnail_timestamp(client, mock_db):
@@ -205,14 +201,12 @@ def test_update_thumbnail_timestamp(client, mock_db):
     mock_meta = models.FileMetadata(file_id="fid1", updated_at=123)
     mock_db._query_results[models.FileMetadata] = [mock_meta]
 
-    with patch("app.api.routes.files.get_valid_access_token", return_value="token"):
-        with patch(
-            "app.services.thumbnail_service.extract_video_frame", return_value=(120, 1280, 720)
-        ):
-            with patch("app.services.thumbnail_service.save_metadata"):
-                response = client.patch("/files/fid1/thumbnail?provider=gdrive&timestamp=60")
-                assert response.status_code == 200
-                assert response.json()["success"] is True
+    with patch("app.api.routes.files.get_valid_access_token", return_value="token"), patch(
+        "app.services.thumbnail_service.extract_video_frame", return_value=(120, 1280, 720)
+    ), patch("app.services.thumbnail_service.save_metadata"):
+        response = client.patch("/files/fid1/thumbnail?provider=gdrive&timestamp=60")
+        assert response.status_code == 200
+        assert response.json()["success"] is True
 
 
 def test_stream_file_unsupported_provider(client, mock_db):
@@ -303,12 +297,11 @@ def test_get_thumbnail_custom_fail(client, mock_db):
 
     with patch(
         "app.services.thumbnail_service.extract_video_frame", side_effect=Exception("FFmpeg error")
-    ):
-        with patch("os.path.exists", return_value=False):
-            with patch("app.api.routes.files.FileResponse") as mock_resp:
-                mock_resp.return_value.status_code = 200
-                response = client.get("/files/thumbnail?provider=gdrive&file_id=f1&timestamp=10")
-                assert response.status_code == 200
+    ), patch("os.path.exists", return_value=False):
+        with patch("app.api.routes.files.FileResponse") as mock_resp:
+            mock_resp.return_value.status_code = 200
+            response = client.get("/files/thumbnail?provider=gdrive&file_id=f1&timestamp=10")
+            assert response.status_code == 200
 
 
 def test_stream_file_mega(client, mock_db):

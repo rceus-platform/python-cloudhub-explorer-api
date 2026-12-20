@@ -16,7 +16,8 @@ import logging
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy.orm import Query as SAQuery, Session
+from sqlalchemy.orm import Query as SAQuery
+from sqlalchemy.orm import Session
 
 from app.api.deps.filter_engine import build_item_query
 from app.core.dependencies import get_current_user
@@ -271,7 +272,7 @@ async def recalculate_size(
         .filter(
             models.FileSystemItem.id == folder_id,
             models.FileSystemItem.user_id == int(user.id),  # type: ignore[arg-type]
-            models.FileSystemItem.is_folder == True,  # noqa: E712
+            models.FileSystemItem.is_folder == True,
         )
         .first()
     )

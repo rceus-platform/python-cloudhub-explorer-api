@@ -21,3 +21,10 @@ def test_get_media_type_unknown():
     # Use something truly random to ensure application/octet-stream fallback
     assert get_media_type("random.unlikelyextension") == "application/octet-stream"
     assert get_media_type("noextension") == "application/octet-stream"
+
+
+def test_get_media_type_jfif():
+    """Test identifying .jfif and .jpe files as image/jpeg."""
+
+    assert get_media_type("F3u8w1WWgAAGf5L.jfif") == "image/jpeg"
+    assert get_media_type("photo.jpe") == "image/jpeg"

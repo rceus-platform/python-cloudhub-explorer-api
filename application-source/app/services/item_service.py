@@ -50,9 +50,7 @@ def _propagate_size_change(db: Session, item_id: str, size_delta: int) -> None:
     current_id = item.parent_id
     while current_id:
         parent = (
-            db.query(models.FileSystemItem)
-            .filter(models.FileSystemItem.id == current_id)
-            .first()
+            db.query(models.FileSystemItem).filter(models.FileSystemItem.id == current_id).first()
         )
         if not parent:
             break
@@ -178,9 +176,7 @@ def _deep_copy_item(
 
     if item.is_folder:
         children = (
-            db.query(models.FileSystemItem)
-            .filter(models.FileSystemItem.parent_id == item.id)
-            .all()
+            db.query(models.FileSystemItem).filter(models.FileSystemItem.parent_id == item.id).all()
         )
         for child in children:
             _deep_copy_item(db, user_id, child, new_item.id, same_folder=False)
@@ -315,9 +311,7 @@ def _adjust_ancestor_sizes(db: Session, start_id: str, delta: int) -> None:
     current_id: str | None = start_id
     while current_id:
         folder = (
-            db.query(models.FileSystemItem)
-            .filter(models.FileSystemItem.id == current_id)
-            .first()
+            db.query(models.FileSystemItem).filter(models.FileSystemItem.id == current_id).first()
         )
         if not folder:
             break
@@ -419,11 +413,7 @@ def verify_share_link(
     db: Session, link_hash: str, password: str | None = None
 ) -> models.ShareLink | None:
     """Verify a share link is valid (not expired, correct password if set)."""
-    link = (
-        db.query(models.ShareLink)
-        .filter(models.ShareLink.hash == link_hash)
-        .first()
-    )
+    link = db.query(models.ShareLink).filter(models.ShareLink.hash == link_hash).first()
     if not link:
         return None
 
@@ -436,7 +426,8 @@ def verify_share_link(
         if not password:
             return None
         if not bcrypt.checkpw(
-            password.encode(), link.password_hash.encode()  # type: ignore[arg-type]
+            password.encode(),
+            link.password_hash.encode(),  # type: ignore[arg-type]
         ):
             return None
 

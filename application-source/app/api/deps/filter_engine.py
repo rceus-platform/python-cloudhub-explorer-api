@@ -16,7 +16,8 @@ from typing import Literal
 
 from fastapi import Depends, Query
 from sqlalchemy import and_, case
-from sqlalchemy.orm import Query as SAQuery, Session
+from sqlalchemy.orm import Query as SAQuery
+from sqlalchemy.orm import Session
 
 from app.db import models
 from app.db.session import get_db
@@ -76,11 +77,7 @@ def build_item_query(
                     )
             else:
                 # Any of the tags is sufficient
-                q = q.filter(
-                    models.FileSystemItem.tags.any(
-                        models.Tag.name.in_(tag_list)
-                    )
-                )
+                q = q.filter(models.FileSystemItem.tags.any(models.Tag.name.in_(tag_list)))
 
     # 3. MIME type prefix filter
     if mime_type:
@@ -109,7 +106,7 @@ def build_item_query(
 
     # 6. Sorting — folders always first via CASE expression (SQL-level, not Python)
     folder_first = case(
-        (models.FileSystemItem.is_folder == True, 0),  # noqa: E712
+        (models.FileSystemItem.is_folder == True, 0),
         else_=1,
     )
 

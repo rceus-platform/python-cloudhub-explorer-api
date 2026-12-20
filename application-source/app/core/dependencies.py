@@ -11,6 +11,7 @@ Boundaries:
 """
 
 from typing import Any
+
 from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session

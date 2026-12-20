@@ -18,12 +18,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import accounts, auth, files, images, items, video
-from app.services import background_service
 from app.core.config import settings
 from app.core.dependencies import get_current_user, get_current_user_dev
 from app.db.init_db import ensure_schema_compatibility, init_admin_user
 from app.db.models import Base
 from app.db.session import SessionLocal, engine
+from app.services import background_service
 
 # Configure standard logging
 logging.basicConfig(
@@ -81,8 +81,8 @@ app.include_router(items.router, prefix="/items", tags=["Items"])
 # Serve static assets (placeholders, etc.)
 app.mount("/assets", StaticFiles(directory="assets"), name="assets")
 
-# Development-only auth bypass
-if settings.DEBUG:
+# Auth bypass when REQUIRE_AUTH is disabled
+if not settings.REQUIRE_AUTH:
     from app.core.dependencies import get_current_user_optional
 
     app.dependency_overrides[get_current_user] = get_current_user_dev

@@ -252,15 +252,14 @@ async def test_worker_loop_root_priority_bypass():
     ThumbnailSyncManager.set_active_folder(1, "other_folder")
     queue = ThumbnailSyncManager.get_queue()
     await queue.put((0, 1, 1, "root", file_info))  # priority 0
-    with patch("app.services.background_service.AdaptiveController"):
-        with patch.object(
-            ThumbnailSyncManager, "_process_file_thumbnail", new_callable=AsyncMock
-        ) as mock_process:
-            try:
-                await asyncio.wait_for(ThumbnailSyncManager._worker_loop(0), timeout=0.1)
-            except asyncio.TimeoutError:
-                pass
-            mock_process.assert_called_once()
+    with patch("app.services.background_service.AdaptiveController"), patch.object(
+        ThumbnailSyncManager, "_process_file_thumbnail", new_callable=AsyncMock
+    ) as mock_process:
+        try:
+            await asyncio.wait_for(ThumbnailSyncManager._worker_loop(0), timeout=0.1)
+        except asyncio.TimeoutError:
+            pass
+        mock_process.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -283,14 +282,13 @@ async def test_worker_loop_exception_handling():
     queue = ThumbnailSyncManager.get_queue()
     await queue.put((0, 1, 1, "root", {"ids": {"gdrive": "f1"}}))
 
-    with patch("app.services.background_service.AdaptiveController"):
-        with patch.object(
-            ThumbnailSyncManager, "_process_file_thumbnail", side_effect=Exception("Fatal Error")
-        ):
-            try:
-                await asyncio.wait_for(ThumbnailSyncManager._worker_loop(0), timeout=0.1)
-            except asyncio.TimeoutError:
-                pass
+    with patch("app.services.background_service.AdaptiveController"), patch.object(
+        ThumbnailSyncManager, "_process_file_thumbnail", side_effect=Exception("Fatal Error")
+    ):
+        try:
+            await asyncio.wait_for(ThumbnailSyncManager._worker_loop(0), timeout=0.1)
+        except asyncio.TimeoutError:
+            pass
     assert queue.qsize() == 0  # Task was popped and processed (even if it failed)
 
 

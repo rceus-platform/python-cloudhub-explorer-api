@@ -6,11 +6,13 @@ Responsibilities:
 """
 
 import logging
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from app.db import models
+
 from app.core.config import settings
 from app.core.security import hash_password
+from app.db import models
 
 logger = logging.getLogger(__name__)
 

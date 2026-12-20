@@ -21,9 +21,9 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "ThumbnailSyncManager",
+    "enqueue_folder_thumbnails",
     "enqueue_thumbnail",
     "set_active_folder",
-    "enqueue_folder_thumbnails",
     "start_worker",
     "sync_thumbnails",
 ]
@@ -142,7 +142,9 @@ class ThumbnailSyncManager:
         cls._queued_ids.add(file_id)
         cls._last_enqueued_at[file_id] = now
         await cls.get_queue().put((priority, cls._task_counter, user_id, folder_id, file_info))
-        logger.debug("Enqueued thumbnail task for: %s (Priority: %d)", file_info.get("name"), priority)
+        logger.debug(
+            "Enqueued thumbnail task for: %s (Priority: %d)", file_info.get("name"), priority
+        )
         return True
 
     @classmethod
@@ -378,6 +380,7 @@ class ThumbnailSyncManager:
                                                 ".webm",
                                                 ".jpg",
                                                 ".jpeg",
+                                                ".jfif",
                                                 ".png",
                                                 ".webp",
                                                 ".heic",

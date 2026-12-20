@@ -9,6 +9,10 @@ Boundaries:
 
 import mimetypes
 
+# Register common image format variants missing from default system mime maps
+mimetypes.add_type("image/jpeg", ".jfif")
+mimetypes.add_type("image/jpeg", ".jpe")
+
 
 def get_media_type(file_name: str):
     """Detect media type based on file extension."""

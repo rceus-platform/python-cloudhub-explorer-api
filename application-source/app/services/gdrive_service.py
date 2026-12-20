@@ -10,7 +10,7 @@ Boundaries:
 - Does not handle file merging (delegated to library_service)
 """
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from typing import Any
 
 from google.auth.transport.requests import Request
@@ -99,9 +99,7 @@ def get_valid_credentials(account: models.Account, db: Session | None) -> Creden
 def get_drive_service(creds: Credentials):  # type: ignore[no-untyped-def]
     """Initialize a Google Drive v3 client service instance with discovery cache disabled."""
 
-    return build(
-        "drive", "v3", credentials=creds, cache_discovery=False
-    )  # type: ignore[no-any-return]
+    return build("drive", "v3", credentials=creds, cache_discovery=False)  # type: ignore[no-any-return]
 
 
 def list_files(
@@ -145,7 +143,9 @@ def list_files(
             "size": (
                 _get_recursive_folder_size(service, f["id"], size_cache)  # type: ignore[index]
                 if "folder" in f["mimeType"]  # type: ignore[index]
-                else int(f.get("size", 0)) if f.get("size") else 0
+                else int(f.get("size", 0))
+                if f.get("size")
+                else 0
             ),
             "thumbnail_url": f.get("thumbnailLink"),  # type: ignore[union-attr]
             "provider": "gdrive",

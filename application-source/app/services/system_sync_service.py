@@ -636,6 +636,7 @@ async def maintenance_repair_thumbnails(user_id: int) -> dict[str, Any]:
                 ".webm",
                 ".jpg",
                 ".jpeg",
+                ".jfif",
                 ".png",
                 ".webp",
                 ".heic",

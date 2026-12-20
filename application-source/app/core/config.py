@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/accounts/google/callback"
+    GOOGLE_AUTH_REDIRECT_URI: str = "http://localhost:8000/auth/google/callback"
+
+    # Comma-separated email whitelist for Google login (* = allow any)
+    ALLOWED_LOGIN_EMAILS: str = "*"
 
     # Security keys (will fallback to SITE_PASSCODE if not set)
     SECRET_KEY: str = ""
@@ -43,7 +47,10 @@ class Settings(BaseSettings):
     MEGA_USERNAME: str = ""
     MEGA_PASSWORD: str = ""
 
-    # Toggle for development-only auth bypass
+    # Authentication toggle (set to false to disable auth entirely)
+    REQUIRE_AUTH: bool = True
+
+    # Toggle for development-only debug mode
     DEBUG: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

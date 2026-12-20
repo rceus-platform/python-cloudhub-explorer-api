@@ -94,15 +94,14 @@ def test_add_mega_account_existing(client, mock_db):
     acc = models.Account(id=1, user_id=1, email="old@mega.nz", provider="mega")
     mock_db._query_results[models.Account] = [acc]
 
-    with patch("app.api.routes.accounts.get_mega_session", return_value=MagicMock()):
-        with patch(
-            "app.api.routes.accounts.get_mega_info",
-            return_value={"storage_used": 1, "storage_total": 10},
-        ):
-            payload = {"provider": "mega", "email": "old@mega.nz", "password": "new_pass"}
-            response = client.post("/accounts/add", json=payload)
-            assert response.status_code == 200
-            assert acc.refresh_token == "new_pass"
+    with patch("app.api.routes.accounts.get_mega_session", return_value=MagicMock()), patch(
+        "app.api.routes.accounts.get_mega_info",
+        return_value={"storage_used": 1, "storage_total": 10},
+    ):
+        payload = {"provider": "mega", "email": "old@mega.nz", "password": "new_pass"}
+        response = client.post("/accounts/add", json=payload)
+        assert response.status_code == 200
+        assert acc.refresh_token == "new_pass"
 
 
 def test_disconnect_account_not_found(client, mock_db):
